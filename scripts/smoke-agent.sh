@@ -7,6 +7,8 @@ PROFILE="${MINIKUBE_PROFILE:-minikube}"
 K="minikube -p $PROFILE kubectl --"
 QUESTION="${1:-Can I return order 1042 after 20 days?}"
 TASK_ID="smoke-$(date +%s)"
+# Run Python inside the agent pod, so the host needs no Python (python3 is a Store stub on Windows).
+PY="$K -n ft2 exec -i deploy/agent -- python"
 
 # POST from inside the agent pod, so no port-forward is needed.
 RESPONSE=$($K -n ft2 exec deploy/agent -- python -c '
@@ -16,8 +18,8 @@ req = urllib.request.Request("http://localhost:8000/tasks", data=body, headers={
 print(urllib.request.urlopen(req).read().decode())
 ' "$TASK_ID" "$QUESTION")
 
-echo "$RESPONSE" | python3 -m json.tool
-TRACE_ID=$(echo "$RESPONSE" | python3 -c 'import json, sys; print(json.load(sys.stdin)["trace_id"])')
+echo "$RESPONSE" | $PY -m json.tool
+TRACE_ID=$(echo "$RESPONSE" | $PY -c 'import json, sys; print(json.load(sys.stdin)["trace_id"])')
 
 echo "Waiting for trace $TRACE_ID in Tempo..."
 for _ in $(seq 1 12); do
@@ -25,7 +27,7 @@ for _ in $(seq 1 12); do
     wget -qO- "http://tempo.observability:3200/api/traces/$TRACE_ID" 2>/dev/null || true)
   if [ -n "$TRACE" ]; then
     echo "OK: trace $TRACE_ID is in Tempo"
-    echo "$TRACE" | python3 -c '
+    echo "$TRACE" | $PY -c '
 import json, sys
 data = json.load(sys.stdin)
 spans = []

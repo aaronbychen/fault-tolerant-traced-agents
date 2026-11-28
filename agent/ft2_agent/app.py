@@ -1,4 +1,4 @@
-# Support agent HTTP service. Contract: deploy/agent/agent.yaml (port 8000, GET /healthz).
+# Support agent HTTP service. Contract: charts/ft2 (port 8000, GET /healthz).
 from contextlib import asynccontextmanager
 from uuid import uuid4
 

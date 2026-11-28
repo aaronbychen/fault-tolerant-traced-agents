@@ -1,0 +1,55 @@
+{{- if .Values.worker.enabled }}
+{{- $a := .Values.worker.autoscaling }}
+{{- if eq $a.mode "keda" }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: worker
+  labels:
+    app: worker
+    {{- include "ft2.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: worker
+  minReplicaCount: {{ $a.keda.minReplicas }}
+  maxReplicaCount: {{ $a.maxReplicas }}
+  pollingInterval: {{ $a.keda.pollingInterval }}
+  cooldownPeriod: {{ $a.keda.cooldownPeriod }}
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: {{ .Values.kafka.bootstrapServers }}
+        consumerGroup: {{ .Values.kafka.groupId }}
+        topic: {{ .Values.kafka.topic }}
+        lagThreshold: {{ $a.keda.lagThreshold | quote }}
+        activationLagThreshold: {{ $a.keda.activationLagThreshold | quote }}
+        # Before the group's first commit, count the whole topic as backlog.
+        offsetResetPolicy: earliest
+{{- else if eq $a.mode "hpa" }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: worker
+  annotations:
+    # helm upgrade hpa -> keda creates the ScaledObject before deleting this HPA; without this,
+    # KEDA's webhook rejects the ScaledObject because the workload is still HPA-managed.
+    validations.keda.sh/hpa-ownership: "false"
+  labels:
+    app: worker
+    {{- include "ft2.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: worker
+  minReplicas: {{ $a.hpa.minReplicas }}
+  maxReplicas: {{ $a.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $a.hpa.targetCPUUtilizationPercentage }}
+{{- end }}
+{{- end }}
