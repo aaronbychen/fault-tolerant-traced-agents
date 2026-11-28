@@ -1,0 +1,52 @@
+# A do-nothing Deployment that KEDA scales on the lag of consumer group keda-smoke.
+# Nothing consumes, so lag only drops when scripts/smoke-keda.sh resets the offsets.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ft2
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keda-smoke
+  namespace: ft2
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: keda-smoke
+  template:
+    metadata:
+      labels:
+        app: keda-smoke
+    spec:
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              memory: 8Mi
+              cpu: 10m
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: keda-smoke
+  namespace: ft2
+spec:
+  scaleTargetRef:
+    name: keda-smoke
+  minReplicaCount: 0
+  maxReplicaCount: 4
+  pollingInterval: 5
+  cooldownPeriod: 30
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: ft2-kafka-bootstrap.kafka:9092
+        consumerGroup: keda-smoke
+        topic: keda-smoke
+        lagThreshold: "5"
+        activationLagThreshold: "0"
+        # A group with no committed offset counts the whole topic as lag.
+        offsetResetPolicy: earliest
