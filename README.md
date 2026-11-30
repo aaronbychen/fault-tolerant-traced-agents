@@ -1,5 +1,7 @@
 # Fault Tolerant Traced Agents
 
+Contributors: Aaron Chen, Tim Yang, Richard Li, Josh Li
+
 ## Local cluster quickstart
 
 Requires Docker, minikube, Helm 4, and a bash shell (Git Bash on Windows).
@@ -52,3 +54,25 @@ cd agent && python3.12 -m venv .venv && .venv/bin/pip install -r requirements-de
 - Prometheus: `prometheus.observability:9090`; dashboard queries in `docs/metrics.md`
 - Kafka: `ft2-kafka-bootstrap.kafka:9092`, topic `agent-tasks` (8 partitions), consumer group `agent-workers`, message format in `docs/task-message.md`
 - Agent: `agent.ft2:8000`
+
+## Kafka producer and worker
+
+Each task is one trace: the producer writes the trace context into the message headers, and the worker continues it, so Tempo shows `send` (producer), then `poll` and `process` (worker), then the agent spans. The worker commits only after a task finishes. If a worker is killed mid-task, another worker runs the task again, and that run shows up as a second `poll` span in the same trace. The Helm chart runs the worker; to publish tasks from a pod or your machine:
+
+```bash
+python -m ft2_agent.producer               # the test tasks; prints each task_id and trace_id
+python -m ft2_agent.producer --count 50    # a burst of 50, each with its own task_id
+```
+
+Both read `KAFKA_BOOTSTRAP_SERVERS` (default `localhost:9092`) and `KAFKA_TOPIC` (`agent-tasks`). The worker also reads `KAFKA_GROUP_ID` (`agent-workers`) and `KAFKA_SESSION_TIMEOUT_MS` (`10000`), which is how long a killed worker's partitions wait before another worker takes them over.
+
+To run it on your machine without the cluster's Kafka, use a single-node broker and send spans to the minikube Collector:
+
+```bash
+docker run -d --name ft2-kafka -p 9092:9092 apache/kafka:4.1.0
+docker exec ft2-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic agent-tasks --partitions 4
+kubectl --context minikube -n observability port-forward svc/otel-collector 4317:4317 &
+cd agent && export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 STUB_LATENCY_MS=3000
+OTEL_SERVICE_NAME=ft2-worker OTEL_RESOURCE_ATTRIBUTES=k8s.pod.name=worker-a .venv/bin/python -m ft2_agent.worker &
+OTEL_SERVICE_NAME=ft2-producer .venv/bin/python -m ft2_agent.producer
+```
