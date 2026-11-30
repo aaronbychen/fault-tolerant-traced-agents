@@ -62,9 +62,10 @@ Each task is one trace: the producer writes the trace context into the message h
 ```bash
 python -m ft2_agent.producer               # the test tasks; prints each task_id and trace_id
 python -m ft2_agent.producer --count 50    # a burst of 50, each with its own task_id
+minikube kubectl -- -n ft2 exec deploy/agent -- python -m ft2_agent.producer --count 600   # from the cluster; ~600 tasks reach 4 workers with the stub model
 ```
 
-Both read `KAFKA_BOOTSTRAP_SERVERS` (default `localhost:9092`) and `KAFKA_TOPIC` (`agent-tasks`). The worker also reads `KAFKA_GROUP_ID` (`agent-workers`) and `KAFKA_SESSION_TIMEOUT_MS` (`10000`), which is how long a killed worker's partitions wait before another worker takes them over.
+Both read `KAFKA_BOOTSTRAP_SERVERS` (default `localhost:9092`; the chart sets it in both pods) and `KAFKA_TOPIC` (`agent-tasks`). The worker also reads `KAFKA_GROUP_ID` (`agent-workers`) and `KAFKA_SESSION_TIMEOUT_MS` (`10000`), which is how long a killed worker's partitions wait before another worker takes them over.
 
 To run it on your machine without the cluster's Kafka, use a single-node broker and send spans to the minikube Collector:
 
