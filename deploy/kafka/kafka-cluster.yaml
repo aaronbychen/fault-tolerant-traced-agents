@@ -1,0 +1,63 @@
+# Single-node KRaft Kafka (one broker+controller), ephemeral storage. Dev only: data is lost on pod restart.
+# In-cluster bootstrap address: ft2-kafka-bootstrap.kafka:9092
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: ft2
+spec:
+  replicas: 1
+  roles:
+    - controller
+    - broker
+  storage:
+    type: ephemeral
+  jvmOptions:
+    -Xms: 256m
+    -Xmx: 512m
+  resources:
+    requests:
+      memory: 768Mi
+      cpu: 200m
+    limits:
+      memory: 1Gi
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: ft2
+  namespace: kafka
+spec:
+  kafka:
+    version: 4.2.1
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      auto.create.topics.enable: false
+  # Consumer-group lag for Prometheus (kafka_consumergroup_lag). KEDA only reports lag while it
+  # owns the workers, so the HPA runs need this to show the backlog.
+  kafkaExporter:
+    groupRegex: .*
+    topicRegex: .*
+    resources:
+      requests:
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+  entityOperator:
+    topicOperator:
+      resources:
+        requests:
+          memory: 128Mi
+        limits:
+          memory: 256Mi

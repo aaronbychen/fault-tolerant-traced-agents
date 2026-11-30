@@ -1,0 +1,36 @@
+{{- if .Values.worker.enabled }}
+{{- $mode := .Values.worker.autoscaling.mode }}
+{{- if not (has $mode (list "keda" "hpa" "none")) }}
+{{- fail (printf "worker.autoscaling.mode must be keda, hpa or none, got %q" $mode) }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  labels:
+    app: worker
+    {{- include "ft2.labels" . | nindent 4 }}
+spec:
+  {{- if eq $mode "none" }}
+  replicas: {{ .Values.worker.replicas }}
+  {{- end }}
+  {{- /* With an autoscaler, leave replicas unset so helm upgrade doesn't fight it. */}}
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+        {{- include "ft2.labels" . | nindent 8 }}
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.worker.terminationGracePeriodSeconds }}
+      containers:
+        - name: worker
+          {{- include "ft2.image" . | nindent 10 }}
+          command: {{ toJson .Values.worker.command }}
+          env:
+            {{- include "ft2.commonEnv" (dict "root" . "service" "ft2-worker") | nindent 12 }}
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+{{- end }}

@@ -1,0 +1,65 @@
+# Image for both the agent and the workers, built into minikube by scripts/build-agent.sh.
+image:
+  repository: ft2-agent
+  tag: dev
+  pullPolicy: Never
+
+# Deterministic fake LLM, no API key needed. Set false to call the real model.
+stubModel: true
+# Secret holding the real model's key (key "api-key"); optional, only read when stubModel is false.
+#   kubectl -n ft2 create secret generic llm-api --from-literal=api-key=...
+llmSecretName: llm-api
+
+otel:
+  endpoint: http://otel-collector.observability:4317
+  environment: minikube
+  # Record prompts/completions on spans (GenAI conventions keep them opt-in).
+  captureMessageContent: true
+
+# Kafka for the workers and for the producer (python -m ft2_agent.producer in either pod).
+kafka:
+  bootstrapServers: ft2-kafka-bootstrap.kafka:9092
+  topic: agent-tasks
+  groupId: agent-workers
+
+# HTTP agent: POST /tasks, GET /healthz on port 8000.
+agent:
+  enabled: true
+  replicas: 1
+  resources:
+    requests:
+      memory: 128Mi
+      cpu: 100m
+    limits:
+      memory: 512Mi
+
+# Kafka workers. Contract with the worker code: python -m ft2_agent.worker reads the KAFKA_* env
+# vars, uses the message format in docs/task-message.md, commits an offset only after its task
+# finishes (at-least-once), and on SIGTERM finishes the current task before exiting.
+worker:
+  enabled: true
+  command: ["python", "-m", "ft2_agent.worker"]
+  terminationGracePeriodSeconds: 30
+  # Used only when autoscaling.mode is none.
+  replicas: 1
+  autoscaling:
+    # keda: scale 0..max on consumer-group lag. hpa: scale 1..max on CPU (Lecture 7 baseline).
+    # none: fixed worker.replicas, for the 1/2/4-worker throughput runs.
+    mode: keda
+    maxReplicas: 4
+    keda:
+      minReplicas: 0
+      pollingInterval: 5
+      cooldownPeriod: 60
+      # One extra worker per lagThreshold queued tasks; any backlog above activation wakes the first.
+      lagThreshold: 5
+      activationLagThreshold: 0
+    hpa:
+      minReplicas: 1
+      targetCPUUtilizationPercentage: 50
+  resources:
+    requests:
+      memory: 128Mi
+      cpu: 100m
+    limits:
+      memory: 512Mi

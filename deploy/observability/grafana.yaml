@@ -14,6 +14,21 @@ data:
         access: proxy
         url: http://tempo.observability:3200
         isDefault: true
+        jsonData:
+          # Service graph tab in Explore, built from Tempo's service-graph metrics.
+          serviceMap:
+            datasourceUid: prometheus
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus.observability:9090
+        jsonData:
+          timeInterval: 5s
+          # Exemplars on span-metric latency panels link straight to the trace.
+          exemplarTraceIdDestinations:
+            - name: trace_id
+              datasourceUid: tempo
 ---
 apiVersion: apps/v1
 kind: Deployment

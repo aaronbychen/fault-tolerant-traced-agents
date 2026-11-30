@@ -1,0 +1,28 @@
+# agent-tasks: the task queue. Partitions cap how many workers can consume in parallel
+# (KEDA won't scale past the partition count), so 8 leaves room above the 4-worker max.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: agent-tasks
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: ft2
+spec:
+  partitions: 8
+  replicas: 1
+  config:
+    retention.ms: 86400000
+---
+# keda-smoke: used only by scripts/smoke-keda.sh to test scaling without the worker code.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: keda-smoke
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: ft2
+spec:
+  partitions: 4
+  replicas: 1
+  config:
+    retention.ms: 3600000

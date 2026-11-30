@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ft2
+description: FT^2 support agent (HTTP) and Kafka workers, traced with OpenTelemetry and scaled by KEDA or HPA
+type: application
+version: 0.1.0
+appVersion: dev
