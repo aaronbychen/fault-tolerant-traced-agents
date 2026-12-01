@@ -76,7 +76,7 @@ POST /tasks {"task_id": "t-1", "question": "Can I return order 1042 after 20 day
   <- {"task_id", "answer", "trace_id", "steps": [...]}
 ```
 
-`run_task` takes an optional **parent context carrier** (a dict of W3C `traceparent` headers). At checkpoint 1 FastAPI supplies the parent. At checkpoint 2 the Kafka consumer passes the message headers into the same function, so the loop needs no changes for Kafka. This is the main seam between Richard's and Tim's work.
+`run_task` joins the current trace context. At checkpoint 1 FastAPI supplies the parent. At checkpoint 2 the Kafka worker extracts the parent from the message headers and runs `run_task` inside its `process` span, so the loop needs no changes for Kafka. This is the main seam between Richard's and Tim's work.
 
 ### 3.3 Tools
 

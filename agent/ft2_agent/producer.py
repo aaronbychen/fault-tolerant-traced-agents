@@ -56,6 +56,9 @@ def main(argv: list[str] | None = None) -> int:
     from confluent_kafka import Producer
 
     provider = telemetry.setup_tracing()
+    if provider is None:
+        print("OTEL_EXPORTER_OTLP_ENDPOINT is not set: tasks go out untraced, and each worker starts its own trace",
+              file=sys.stderr)
     producer = Producer({"bootstrap.servers": messaging.BOOTSTRAP})
     failed = []
 

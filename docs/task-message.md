@@ -49,7 +49,7 @@ Facts in use:
 
 - Topic `agent-tasks`, with at least 4 partitions, since KEDA won't scale workers past the partition count.
 - Key: `task_id`. Value: the JSON body.
-- Headers: the W3C trace context the producer writes with the OpenTelemetry propagator, `traceparent` and `tracestate` when set, as UTF-8 strings. The worker passes them to `run_task(..., carrier=...)`, so the task's spans join the producer's trace.
+- Headers: the W3C trace context the producer writes with the OpenTelemetry propagator, `traceparent` and `tracestate` when set, as UTF-8 strings. The worker extracts them and opens its `process` span in that context, and `run_task` runs inside that span, so the task's spans join the producer's trace.
 - The worker commits the offset only after the task finishes, so delivery is at least once. If a worker dies mid-task, another pod runs it again with the same `task_id` and `traceparent`, and the retry appears in the same trace. Tools are read-only, so running a task twice is safe.
 - Replaying a task (for example after fixing a document) publishes a new message with the same body and a new trace context, plus a span link to the original trace. The fixed run and the broken run then show up as two separate traces.
 

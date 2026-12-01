@@ -1,5 +1,5 @@
-# The agent loop. run_task() is the single entry point: the HTTP API calls it now,
-# and the Kafka worker calls it at checkpoint 2, passing the message headers as carrier.
+# The agent loop. run_task() is the single entry point for the HTTP API and the Kafka worker.
+# Its spans join whatever trace is current, so each caller sets the parent first.
 from dataclasses import dataclass, field
 
 from . import telemetry
@@ -33,13 +33,13 @@ class TaskResult:
         return [step["name"] for step in self.steps if step["type"] == "tool"]
 
 
-def run_task(task_id: str, question: str, carrier: dict | None = None, model: Model | None = None) -> TaskResult:
+def run_task(task_id: str, question: str, model: Model | None = None) -> TaskResult:
     model = model or get_model()
     tools = tool_schemas()
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question}]
     steps = []
 
-    with telemetry.agent_span(AGENT_NAME, AGENT_DESCRIPTION, task_id, carrier) as root:
+    with telemetry.agent_span(AGENT_NAME, AGENT_DESCRIPTION, task_id) as root:
         for step in range(1, MAX_STEPS + 1):
             with telemetry.chat_span(model.provider, model.name, step, messages) as span:
                 turn = model.step(messages, tools)

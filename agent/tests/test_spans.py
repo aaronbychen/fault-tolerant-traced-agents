@@ -1,14 +1,14 @@
 # Regression guard for the trace shape in design doc §3.5.
 import pytest
-from opentelemetry import propagate, trace
+from opentelemetry import trace
 from opentelemetry.trace import StatusCode
 
 from ft2_agent.agent import AGENT_DESCRIPTION, run_task
 from ft2_agent.llm import ModelError, StubModel
 
 
-def _run(spans, question="Can I return order 1042 after 20 days?", carrier=None):
-    result = run_task("t-span", question, carrier=carrier, model=StubModel(0, 0))
+def _run(spans, question="Can I return order 1042 after 20 days?"):
+    result = run_task("t-span", question, model=StubModel(0, 0))
     finished = spans.get_finished_spans()
     return result, finished, {span.name: span for span in finished}
 
@@ -108,16 +108,3 @@ def test_model_failure_sets_error_type(spans):
         assert by_name[name].status.status_code == StatusCode.ERROR
         assert by_name[name].attributes["error.type"] == "ModelError"
 
-
-def test_carrier_continues_an_upstream_trace(spans):
-    # What the Kafka consumer will do at checkpoint 2: pass message headers as the carrier.
-    tracer = trace.get_tracer("test-producer")
-    with tracer.start_as_current_span("produce task") as producer:
-        carrier = {}
-        propagate.inject(carrier)
-    upstream_trace_id = format(producer.get_span_context().trace_id, "032x")
-
-    spans.clear()
-    result, finished, by_name = _run(spans, carrier=carrier)
-    assert result.trace_id == upstream_trace_id
-    assert by_name["invoke_agent support-agent"].parent.span_id == producer.get_span_context().span_id
