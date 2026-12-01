@@ -9,7 +9,7 @@ import signal
 import sys
 import time
 
-from opentelemetry import propagate, trace
+from opentelemetry import propagate
 from opentelemetry.trace import SpanKind
 from pydantic import ValidationError
 
@@ -27,14 +27,14 @@ def handle(message, model: Model | None = None) -> None:
     key = message.key().decode(errors="replace") if message.key() else None
     position = {"partition": message.partition(), "offset": message.offset()}
 
-    # The attempt marker: a span that ends as soon as the task is picked up, flushed right away. If this pod
-    # is killed mid-task, its other spans are lost, but this one shows which pod started the task and when.
+    # The attempt marker: a span that ends as soon as the task is picked up, so it is exported within the
+    # short batch delay main() sets. If this pod is killed mid-task, its other spans are lost, but this one
+    # shows which pod started the task and when.
     with telemetry.tracer().start_as_current_span(
         f"poll {messaging.TOPIC}", context=parent, kind=SpanKind.CONSUMER,
         attributes=messaging.span_attributes("poll", key, **position),
     ):
         pass
-    _flush()
     log.info("picked up %s at %s", key, position)
 
     with telemetry.tracer().start_as_current_span(
@@ -69,12 +69,6 @@ def _give_up(span, task_id: str, error: Exception) -> None:
     log.error("task %s failed: %s", task_id, error)
 
 
-def _flush() -> None:
-    flush = getattr(trace.get_tracer_provider(), "force_flush", None)
-    if flush:
-        flush()
-
-
 def consume(consumer, should_stop, model: Model | None = None) -> None:
     from confluent_kafka import KafkaException
 
@@ -97,6 +91,10 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from confluent_kafka import Consumer
 
+    # Export finished spans after 200 ms instead of the SDK's 5 s, so a pod killed mid-task has already sent
+    # its poll span. A force_flush() per task would do it too, but it blocks the task for seconds whenever the
+    # Collector is down (the SDK ignores its timeout argument, opentelemetry-python #4568).
+    os.environ.setdefault("OTEL_BSP_SCHEDULE_DELAY", "200")
     provider = telemetry.setup_tracing()
     consumer = Consumer({
         "bootstrap.servers": messaging.BOOTSTRAP,

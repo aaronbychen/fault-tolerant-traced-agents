@@ -7,7 +7,7 @@
 import os
 from contextlib import contextmanager
 
-from opentelemetry import propagate, trace
+from opentelemetry import trace
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -58,8 +58,8 @@ def _messages(messages: list[dict]) -> list[dict]:
 
 
 @contextmanager
-def _span(name: str, kind: SpanKind, attributes: dict, context=None):
-    with tracer().start_as_current_span(name, context=context, kind=kind, attributes=attributes) as span:
+def _span(name: str, kind: SpanKind, attributes: dict):
+    with tracer().start_as_current_span(name, kind=kind, attributes=attributes) as span:
         try:
             yield span
         except Exception as error:
@@ -69,9 +69,7 @@ def _span(name: str, kind: SpanKind, attributes: dict, context=None):
 
 
 @contextmanager
-def agent_span(agent_name: str, description: str, task_id: str, carrier: dict | None = None):
-    # carrier holds W3C trace headers (e.g. from a Kafka message); None means "use the current context".
-    context = propagate.extract(carrier) if carrier else None
+def agent_span(agent_name: str, description: str, task_id: str):
     attributes = {
         "gen_ai.operation.name": "invoke_agent",
         "gen_ai.agent.name": agent_name,
@@ -79,7 +77,7 @@ def agent_span(agent_name: str, description: str, task_id: str, carrier: dict | 
         "gen_ai.conversation.id": task_id,
         "ft2.task.id": task_id,
     }
-    with _span(f"invoke_agent {agent_name}", SpanKind.INTERNAL, attributes, context) as span:
+    with _span(f"invoke_agent {agent_name}", SpanKind.INTERNAL, attributes) as span:
         yield span
 
 
