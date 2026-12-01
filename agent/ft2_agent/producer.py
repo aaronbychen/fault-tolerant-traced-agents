@@ -3,14 +3,15 @@
 #
 #   python -m ft2_agent.producer                   # the test tasks in data/test_tasks.json, once
 #   python -m ft2_agent.producer --count 50        # 50 tasks cycled from that file, each with its own task_id
+#   python -m ft2_agent.producer --replay ID       # send task ID again, in a new trace linked to the original
 import argparse
 import json
 import sys
 from pathlib import Path
 from uuid import uuid4
 
-from opentelemetry import propagate
-from opentelemetry.trace import SpanKind
+from opentelemetry import propagate, trace
+from opentelemetry.trace import Link, SpanKind
 
 from . import messaging, telemetry
 
@@ -26,12 +27,12 @@ def load_tasks(path: Path, count: int | None) -> list[dict]:
     return [{**tasks[i % len(tasks)], "task_id": f"{tasks[i % len(tasks)]['task_id']}-{run}-{i}"} for i in range(count)]
 
 
-def send_tasks(producer, tasks: list[dict], on_delivery=None) -> list[tuple[str, str]]:
+def send_tasks(producer, tasks: list[dict], on_delivery=None, links=()) -> list[tuple[str, str]]:
     sent = []
     for task in tasks:
         attributes = messaging.span_attributes("send", task["task_id"])
         with telemetry.tracer().start_as_current_span(
-            f"send {messaging.TOPIC}", kind=SpanKind.PRODUCER, attributes=attributes
+            f"send {messaging.TOPIC}", kind=SpanKind.PRODUCER, attributes=attributes, links=links
         ) as span:
             carrier: dict[str, str] = {}
             propagate.inject(carrier)
@@ -47,13 +48,41 @@ def send_tasks(producer, tasks: list[dict], on_delivery=None) -> list[tuple[str,
     return sent
 
 
+def find_message(consumer, task_id: str):
+    """The first message on the topic keyed task_id, or None. One key always lands on one partition, in order,
+    so the first match is the original, not an earlier replay."""
+    from confluent_kafka import OFFSET_BEGINNING, KafkaError, KafkaException, TopicPartition
+
+    partitions = consumer.list_topics(messaging.TOPIC, timeout=10).topics[messaging.TOPIC].partitions
+    consumer.assign([TopicPartition(messaging.TOPIC, p, OFFSET_BEGINNING) for p in partitions])
+    at_end = set()
+    while len(at_end) < len(partitions):
+        message = consumer.poll(10.0)
+        if message is None:
+            return None
+        if message.error():
+            if message.error().code() != KafkaError._PARTITION_EOF:
+                raise KafkaException(message.error())
+            at_end.add(message.partition())
+        elif message.key() == task_id.encode():
+            return message
+    return None
+
+
+def replay_links(message) -> list[Link]:
+    """A link to the trace the message was first sent in, so Tempo can jump from the replay to the original."""
+    original = trace.get_current_span(propagate.extract(messaging.from_headers(message.headers()))).get_span_context()
+    return [Link(original)] if original.is_valid else []
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Publish agent tasks to Kafka.")
     parser.add_argument("--file", type=Path, default=TEST_TASKS)
     parser.add_argument("--count", type=int, help="publish this many tasks, cycling through the file")
+    parser.add_argument("--replay", metavar="TASK_ID", help="send this task again from the topic, in a new trace")
     args = parser.parse_args(argv)
 
-    from confluent_kafka import Producer
+    from confluent_kafka import Consumer, Producer
 
     provider = telemetry.setup_tracing()
     if provider is None:
@@ -67,7 +96,22 @@ def main(argv: list[str] | None = None) -> int:
             failed.append(message.key())
             print(f"delivery failed for {message.key()!r}: {error}", file=sys.stderr)
 
-    for task_id, trace_id in send_tasks(producer, load_tasks(args.file, args.count), report):
+    links = ()
+    if args.replay:
+        consumer = Consumer({"bootstrap.servers": messaging.BOOTSTRAP, "group.id": "ft2-replay",
+                             "enable.auto.commit": False, "enable.partition.eof": True})
+        try:
+            message = find_message(consumer, args.replay)
+        finally:
+            consumer.close()
+        if message is None:
+            print(f"no message with task_id {args.replay!r} on {messaging.TOPIC}", file=sys.stderr)
+            return 1
+        tasks, links = [json.loads(message.value())], replay_links(message)
+    else:
+        tasks = load_tasks(args.file, args.count)
+
+    for task_id, trace_id in send_tasks(producer, tasks, report, links):
         print(f"{task_id}\t{trace_id}")
     unsent = producer.flush(30)
     if provider is not None:

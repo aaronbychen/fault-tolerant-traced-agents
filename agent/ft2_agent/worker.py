@@ -13,7 +13,7 @@ from opentelemetry import propagate
 from opentelemetry.trace import SpanKind
 from pydantic import ValidationError
 
-from . import messaging, telemetry
+from . import check, messaging, telemetry
 from .agent import run_task
 from .llm import Model, ModelError
 
@@ -52,7 +52,8 @@ def handle(message, model: Model | None = None) -> None:
         for attempt in range(1, MODEL_ATTEMPTS + 1):
             span.set_attribute("ft2.task.model_attempts", attempt)
             try:
-                result = run_task(task.task_id, task.question, model=model)
+                with check.recording(span.get_span_context().trace_id) as spans:
+                    result = run_task(task.task_id, task.question, model=model)
             except ModelError as error:  # rate limits and timeouts: worth another try
                 if attempt == MODEL_ATTEMPTS:
                     return _give_up(span, task.task_id, error)
@@ -61,6 +62,8 @@ def handle(message, model: Model | None = None) -> None:
                 return _give_up(span, task.task_id, error)
             else:
                 log.info("answered %s (trace %s): %s", task.task_id, result.trace_id, result.answer)
+                if task.expected and not check.check(result.answer, task.expected, spans, span):
+                    log.warning("check failed for %s: the answer contradicts the known answer", task.task_id)
                 return
 
 

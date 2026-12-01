@@ -16,6 +16,8 @@ scripts/smoke-keda.sh                                  # check KEDA scales a tes
 scripts/build-agent.sh                                 # build the image, helm upgrade --install charts/ft2 into namespace ft2
 scripts/smoke-agent.sh                                 # send one task, print its trace from Tempo
 scripts/smoke-metrics.sh                               # check Prometheus has the lag, workers and latency series
+scripts/demo-kill-worker.sh                            # kill a worker mid-task, print the trace showing another pod finish it
+scripts/demo-silent-failure.sh                         # stale policy gives a wrong answer, the check marks search red; fix, replay, compare
 ```
 
 Open Grafana and go to Explore → Tempo:
@@ -62,6 +64,7 @@ Each task is one trace: the producer writes the trace context into the message h
 ```bash
 python -m ft2_agent.producer               # the test tasks; prints each task_id and trace_id
 python -m ft2_agent.producer --count 50    # a burst of 50, each with its own task_id
+python -m ft2_agent.producer --replay refund-1042   # send that task again from Kafka, in a new trace linked to the first
 minikube kubectl -- -n ft2 exec deploy/agent -- python -m ft2_agent.producer --count 600   # from the cluster; ~600 tasks reach 4 workers with the stub model
 ```
 
