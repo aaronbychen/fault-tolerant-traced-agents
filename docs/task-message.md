@@ -31,8 +31,8 @@ One JSON object, UTF-8:
 | Field | Type | Meaning |
 |---|---|---|
 | `tools` | string[] | Tools the agent should call, in order. Unit tests compare it with `tools_used`. |
-| `answer_contains` | string[] | Phrases the final answer must contain. |
-| `facts` | object | Fact name to correct value. The check looks for each fact in every step's output and marks the first step whose value differs. |
+| `answer_contains` | string[] | Phrases the final answer must contain. The worker's check (`ft2_agent/check.py`) reads the task's spans and, when a phrase is missing, adds a red `check answer` span under the step it blames: `search_policies` when no tool returned the phrase, otherwise the last model call. A passing check adds a green `check answer` span under `process`. |
+| `facts` | object | Fact name to correct value. Not read by the check yet; meant for a finer per-step comparison in the diagnosis experiment. |
 | `faulty_step` | string | Seeded failures only. The step the check should mark: a tool name (`search_policies`, `lookup_order`) or `model` for a model call. This is the ground truth for the diagnosis experiment. |
 
 Facts in use:
@@ -57,6 +57,6 @@ Facts in use:
 
 `POST /tasks` takes `question` and an optional `task_id`, and generates the ID when it's missing. It rejects other fields for now.
 
-## Open question (Tim and Richard, by Dec 2)
+## Seeded failures (Tim and Richard)
 
-How a seeded failure is triggered: per worker (for example `POLICY_DIR` pointing at `policies_archive/`) or per task (a field in this message). Per task lets one burst mix seeded failures with normal tasks for the diagnosis experiment.
+For the Dec 2 demo the failure is set per worker: `POLICY_DIR=/app/data/policies_archive` makes search return last year's refund policy (`scripts/demo-silent-failure.sh`). Still open for the diagnosis experiment: also allowing a per-task trigger (a field in this message), so one burst can mix seeded failures with normal tasks.
