@@ -15,6 +15,12 @@ LATENCY_MS="${STUB_LATENCY_MS:-3000}"
 # Run Python inside the agent pod, so the host needs no Python (python3 is a Store stub on Windows).
 PY="$K -n ft2 exec -i deploy/agent -- python"
 
+# A pod deleted while still starting up misses SIGTERM and keeps taking tasks until it is killed 30 s later,
+# so wait for the old pods to be gone, not just for the new ones to be ready.
+wait_for_old_pods() {
+  while $K -n ft2 get pods -l app=worker --no-headers 2>/dev/null | grep -q Terminating; do sleep 2; done
+}
+
 restore() {
   echo "Restoring the release (KEDA, normal stub speed)..."
   $K -n ft2 set env deploy/worker STUB_LATENCY_MS- >/dev/null || true
@@ -26,6 +32,7 @@ $HELM upgrade ft2 "$ROOT/charts/ft2" --reuse-values --set worker.autoscaling.mod
 trap restore EXIT
 $K -n ft2 set env deploy/worker STUB_LATENCY_MS="$LATENCY_MS" >/dev/null
 $K -n ft2 rollout status deploy/worker --timeout=180s >/dev/null
+wait_for_old_pods
 sleep 15  # both new pods join the consumer group and split the partitions
 $K -n ft2 get pods -l app=worker
 
