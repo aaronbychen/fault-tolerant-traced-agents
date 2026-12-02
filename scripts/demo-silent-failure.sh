@@ -15,6 +15,12 @@ TASK_ID="refund-1042-demo-$(date +%s)"
 # Run Python inside the agent pod, so the host needs no Python (python3 is a Store stub on Windows).
 PY="$K -n ft2 exec -i deploy/agent -- python"
 
+# A pod deleted while still starting up misses SIGTERM and keeps taking tasks until it is killed 30 s later,
+# so wait for the old pods to be gone, not just for the new ones to be ready.
+wait_for_old_pods() {
+  while $K -n ft2 get pods -l app=worker --no-headers 2>/dev/null | grep -q Terminating; do sleep 2; done
+}
+
 restore() {
   echo "Restoring the release (KEDA, current policies)..."
   $K -n ft2 set env deploy/worker POLICY_DIR- >/dev/null || true
@@ -26,6 +32,7 @@ use_policies() {
   if [ -n "$1" ]; then $K -n ft2 set env deploy/worker POLICY_DIR="$1" >/dev/null
   else $K -n ft2 set env deploy/worker POLICY_DIR- >/dev/null; fi
   $K -n ft2 rollout status deploy/worker --timeout=180s >/dev/null
+  wait_for_old_pods
   sleep 15  # the new pod joins the consumer group and gets the partitions
 }
 
