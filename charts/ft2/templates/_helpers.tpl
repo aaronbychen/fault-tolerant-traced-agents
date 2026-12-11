@@ -42,6 +42,14 @@ Call with (dict "root" $ "service" "ft2-agent").
       name: {{ $v.llmSecretName }}
       key: api-key
       optional: true
+- name: LLM_MODEL
+  value: {{ $v.llm.model | quote }}
+- name: LLM_BASE_URL
+  value: {{ $v.llm.baseUrl | quote }}
+- name: LLM_PROVIDER
+  value: {{ $v.llm.provider | quote }}
+- name: LLM_REASONING_EFFORT
+  value: {{ $v.llm.reasoningEffort | quote }}
 - name: KAFKA_BOOTSTRAP_SERVERS
   value: {{ $v.kafka.bootstrapServers }}
 - name: KAFKA_TOPIC

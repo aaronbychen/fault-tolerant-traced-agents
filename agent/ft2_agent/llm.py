@@ -156,8 +156,85 @@ def _best_sentence(question: str, text: str) -> str:
     return max(sentences, key=lambda s: len(terms & set(tokenize(s))))
 
 
+class ChatCompletionsModel:
+    """A real model behind any OpenAI-compatible Chat Completions API.
+
+    LLM_API_KEY   the key (the chart reads it from the llm-api Secret)
+    LLM_MODEL     the model name
+    LLM_BASE_URL  the API's base URL; unset for the SDK default
+    LLM_PROVIDER  gen_ai.provider.name on the spans (default openai)
+    LLM_REASONING_EFFORT  optional, e.g. low, to keep reasoning models fast and cheap
+    """
+
+    def __init__(self, api_key: str, model: str, base_url: str | None = None, reasoning_effort: str | None = None,
+                 provider: str | None = None, client=None):
+        from openai import OpenAI
+
+        self.name = model
+        self.provider = provider or "openai"
+        self.reasoning_effort = reasoning_effort
+        # No SDK retries: the worker retries a failed model call itself, and each try shows on the trace.
+        self.client = client or OpenAI(api_key=api_key, base_url=base_url or None, timeout=60, max_retries=0)
+
+    @classmethod
+    def from_env(cls) -> "ChatCompletionsModel":
+        key, model = os.environ.get("LLM_API_KEY"), os.environ.get("LLM_MODEL")
+        if not key or not model:
+            raise ModelError("STUB_MODEL=0 needs LLM_API_KEY and LLM_MODEL (see charts/ft2/values.yaml)")
+        return cls(key, model, os.environ.get("LLM_BASE_URL"), os.environ.get("LLM_REASONING_EFFORT"),
+                   os.environ.get("LLM_PROVIDER"))
+
+    def step(self, messages: list[dict], tools: list[dict]) -> ModelTurn:
+        import openai
+
+        request = {
+            "model": self.name,
+            "messages": [_to_openai(m) for m in messages],
+            "tools": [{"type": "function", "function": tool} for tool in tools],
+        }
+        if self.reasoning_effort:
+            request["reasoning_effort"] = self.reasoning_effort
+        try:
+            response = self.client.chat.completions.create(**request)
+        except (openai.RateLimitError, openai.APITimeoutError, openai.APIConnectionError,
+                openai.InternalServerError) as error:
+            raise ModelError(f"{type(error).__name__}: {error}") from error  # worth another try
+        choice = response.choices[0]
+        calls = [ToolCall(call.id, call.function.name, _arguments(call.function.arguments))
+                 for call in choice.message.tool_calls or []]
+        usage = response.usage
+        return ModelTurn(
+            text=choice.message.content,
+            tool_calls=calls,
+            finish_reason=choice.finish_reason or "stop",
+            input_tokens=usage.prompt_tokens if usage else 0,
+            output_tokens=usage.completion_tokens if usage else 0,
+            response_id=response.id or "",
+            response_model=response.model or self.name,
+        )
+
+
+def _to_openai(message: dict) -> dict:
+    if message["role"] == "tool":
+        return {"role": "tool", "tool_call_id": message["tool_call_id"],
+                "content": json.dumps(message["content"], default=str)}
+    if message["role"] == "assistant" and message.get("tool_calls"):
+        return {"role": "assistant", "content": message.get("content"), "tool_calls": [
+            {"id": call.id, "type": "function", "function": {"name": call.name, "arguments": json.dumps(call.arguments)}}
+            for call in message["tool_calls"]]}
+    return {"role": message["role"], "content": message["content"]}
+
+
+def _arguments(raw: str | None) -> dict:
+    # A model can return malformed JSON; an empty dict fails the tool's argument check, which the model then sees.
+    try:
+        value = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
 def get_model() -> Model:
     if os.environ.get("STUB_MODEL", "1") != "0":
         return StubModel()
-    # The real provider is a team decision (design doc §8); until then only the stub runs.
-    raise ModelError("STUB_MODEL=0 but no real model is configured yet")
+    return ChatCompletionsModel.from_env()

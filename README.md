@@ -44,7 +44,19 @@ The contracts the code must meet (ports, env vars, worker commit and shutdown ru
 
 ## Agent code
 
-The agent runs a stub model by default (`STUB_MODEL=1`), so no API key is needed. Run its tests locally with Python 3.12:
+The agent runs a stub model by default (`STUB_MODEL=1`), so no API key is needed. A real model runs through any OpenAI-compatible Chat Completions API (`ChatCompletionsModel` in `ft2_agent/llm.py`):
+
+```bash
+# On the cluster: key in a Secret, model in the chart
+minikube kubectl -- -n ft2 create secret generic llm-api --from-literal=api-key="$LLM_API_KEY"
+scripts/build-agent.sh --set stubModel=false --set llm.model=<model> --set llm.reasoningEffort=low
+#   another OpenAI-compatible API: also --set llm.baseUrl=<API base URL>
+
+# Locally, the seeded-fault experiment against the real model
+cd agent && LLM_API_KEY=... LLM_MODEL=<model> [LLM_BASE_URL=...] .venv/bin/python -m ft2_agent.diagnosis --model real
+```
+
+Keep the scaling and recovery experiments on the stub: their timings would then measure the provider, not the cluster. Run its tests locally with Python 3.12:
 
 ```bash
 cd agent && python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/pytest
