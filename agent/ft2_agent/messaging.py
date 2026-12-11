@@ -1,6 +1,7 @@
 # What the Kafka producer and worker share: settings, the task message (docs/task-message.md),
 # and the messaging span attributes from the OpenTelemetry messaging conventions.
 import os
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -16,6 +17,8 @@ class TaskMessage(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     order_id: str | None = None
     expected: dict | None = None
+    # Seeded failure for the diagnosis experiment (ft2_agent/faults.py). Test tasks only.
+    fault: Literal["stale_policy", "wrong_order", "model_ignores_tools"] | None = None
 
 
 def to_headers(carrier: dict[str, str]) -> list[tuple[str, bytes]]:

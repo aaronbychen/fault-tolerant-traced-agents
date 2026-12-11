@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 from uuid import uuid4
 
+from . import faults
 from .tools import tokenize
 
 # Messages use one neutral format so the agent loop doesn't depend on a provider:
@@ -126,8 +127,10 @@ def _compose_answer(question: str, tool_results: dict) -> str:
     doc = docs[0]
     window = re.search(r"within (\d+) days", doc["text"])
     asked = re.search(r"(\d+)\s+days", question)
+    # Seeded fault: the model answers from a rule it assumes instead of the documents it was given.
+    ignores_tools = faults.active() == "model_ignores_tools"
     if "refund" in doc["title"].lower() and window:
-        allowed = int(window.group(1))
+        allowed = 30 if ignores_tools else int(window.group(1))
         source = f"our {doc['title'].lower()} (version {doc['version']}, effective {doc['effective_date']})"
         if asked:
             days = int(asked.group(1))
@@ -140,6 +143,8 @@ def _compose_answer(question: str, tool_results: dict) -> str:
             )
         else:
             parts.append(f"Under {source}, items can be returned within {allowed} days of delivery.")
+    elif ignores_tools:
+        parts.append("Most orders arrive within 3 to 5 business days.")
     else:
         parts.append(_best_sentence(question, doc["text"]))
     return " ".join(parts)

@@ -25,6 +25,7 @@ One JSON object, UTF-8:
 | `question` | string, 1 to 2000 chars | yes | The customer's question, sent to the agent as the user message. |
 | `order_id` | string or null | no | The order the question is about, when the sender knows it. The agent still reads the order ID from the question text, so this field is informational until the Kafka worker passes it through. |
 | `expected` | object | test tasks only | The known answer. Real traffic leaves it out. |
+| `fault` | string or null | test tasks only | A seeded failure for this task only: `stale_policy`, `wrong_order` or `model_ignores_tools` (see below). Recorded as `ft2.task.fault` on the `process` span. |
 
 `expected` holds:
 
@@ -32,8 +33,8 @@ One JSON object, UTF-8:
 |---|---|---|
 | `tools` | string[] | Tools the agent should call, in order. Unit tests compare it with `tools_used`. |
 | `answer_contains` | string[] | Phrases the final answer must contain. The worker's check (`ft2_agent/check.py`) reads the task's spans and, when a phrase is missing, adds a red `check answer` span under the step it blames: `search_policies` when no tool returned the phrase, otherwise the last model call. A passing check adds a green `check answer` span under `process`. |
-| `facts` | object | Fact name to correct value. Not read by the check yet; meant for a finer per-step comparison in the diagnosis experiment. |
-| `faulty_step` | string | Seeded failures only. The step the check should mark: a tool name (`search_policies`, `lookup_order`) or `model` for a model call. This is the ground truth for the diagnosis experiment. |
+| `facts` | object | Fact name to correct value. When present, the check compares each tool's output with these facts to choose the step to blame (`ft2.check.method = facts`); otherwise it falls back to the phrase heuristic (`phrases`). |
+| `faulty_step` | string | Seeded failures only. The step the check should mark: a tool name (`search_policies`, `lookup_order`) or `model` for a model call. This is the ground truth for the diagnosis experiment. `producer --fault` sets it. |
 
 Facts in use:
 
@@ -59,4 +60,14 @@ Facts in use:
 
 ## Seeded failures (Tim and Richard)
 
-For the Dec 2 demo the failure is set per worker: `POLICY_DIR=/app/data/policies_archive` makes search return last year's refund policy (`scripts/demo-silent-failure.sh`). Still open for the diagnosis experiment: also allowing a per-task trigger (a field in this message), so one burst can mix seeded failures with normal tasks.
+For the Dec 2 demo the failure is set per worker: `POLICY_DIR=/app/data/policies_archive` makes search return last year's refund policy (`scripts/demo-silent-failure.sh`).
+
+The `fault` field seeds a failure into one task, so one burst can mix broken and normal tasks (`ft2_agent/faults.py`). Each breaks one step and leaves every span green:
+
+| `fault` | What breaks | Step to blame |
+|---|---|---|
+| `stale_policy` | `search_policies` reads `policies_archive` (last year's refund policy) | `search_policies` |
+| `wrong_order` | `lookup_order` returns a delivery date 21 days off | `lookup_order` |
+| `model_ignores_tools` | the stub answers from a made-up 30-day / 3-to-5-day rule | `model` |
+
+`python -m ft2_agent.diagnosis` runs every fault on every test task in-process and scores the check. On the three test tasks: no false alarms on clean runs, 8 of 8 seeded faults caught once the delivery date is one of the expected phrases (6 of 8 with the original phrases, since the verdict doesn't depend on the date), and the right step blamed by the fact comparison in 8 of 8 against 6 of 8 for the phrase heuristic, which blames search for any fact no tool returned.

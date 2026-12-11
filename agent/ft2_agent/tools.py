@@ -3,10 +3,14 @@
 import json
 import os
 import re
+from datetime import date, timedelta
 from pathlib import Path
+
+from . import faults
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
 POLICY_DIR = Path(os.environ.get("POLICY_DIR", DATA_DIR / "policies"))
+ARCHIVE_DIR = DATA_DIR / "policies_archive"
 
 STOPWORDS = {
     "a", "an", "and", "are", "can", "do", "does", "for", "how", "i", "if", "in", "is",
@@ -38,7 +42,8 @@ def _load_policy(path: Path) -> dict:
 def search_policies(query: str, top_k: int = 2) -> list[dict]:
     terms = set(tokenize(query))
     scored = []
-    for path in sorted(POLICY_DIR.glob("*.md")):
+    policy_dir = ARCHIVE_DIR if faults.active() == "stale_policy" else POLICY_DIR
+    for path in sorted(policy_dir.glob("*.md")):
         doc = _load_policy(path)
         body_tokens = tokenize(doc["text"])
         title_tokens = tokenize(doc["title"])
@@ -55,6 +60,10 @@ def lookup_order(order_id: str) -> dict:
     order = orders.get(str(order_id).strip().lstrip("#"))
     if order is None:
         raise ToolError(f"order {order_id} not found")
+    if faults.active() == "wrong_order" and order.get("delivered_date"):
+        # A stale replica or a bad join: the order comes back with a delivery date three weeks off.
+        shifted = date.fromisoformat(order["delivered_date"]) + timedelta(days=21)
+        order = {**order, "delivered_date": shifted.isoformat()}
     return order
 
 

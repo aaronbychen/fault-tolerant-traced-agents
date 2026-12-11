@@ -13,7 +13,7 @@ from opentelemetry import propagate
 from opentelemetry.trace import SpanKind
 from pydantic import ValidationError
 
-from . import check, messaging, telemetry
+from . import check, faults, messaging, telemetry
 from .agent import run_task
 from .llm import Model, ModelError
 
@@ -49,10 +49,12 @@ def handle(message, model: Model | None = None) -> None:
             log.warning("skipping malformed message at %s: %s", position, error.errors()[0]["msg"])
             return
 
+        if task.fault:
+            span.set_attribute("ft2.task.fault", task.fault)  # the ground truth, kept on the trace
         for attempt in range(1, MODEL_ATTEMPTS + 1):
             span.set_attribute("ft2.task.model_attempts", attempt)
             try:
-                with check.recording(span.get_span_context().trace_id) as spans:
+                with check.recording(span.get_span_context().trace_id) as spans, faults.injected(task.fault):
                     result = run_task(task.task_id, task.question, model=model)
             except ModelError as error:  # rate limits and timeouts: worth another try
                 if attempt == MODEL_ATTEMPTS:
