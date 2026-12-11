@@ -61,7 +61,7 @@ The agent runs a stub model by default (`STUB_MODEL=1`), so no API key is needed
 ```bash
 # On the cluster: key in a Secret, model in the chart
 minikube kubectl -- -n ft2 create secret generic llm-api --from-literal=api-key="$LLM_API_KEY"
-scripts/build-agent.sh --set stubModel=false --set llm.model=<model> --set llm.reasoningEffort=low
+scripts/build-agent.sh --set stubModel=false --set llm.model=<model> --set llm.reasoningEffort=none
 #   another OpenAI-compatible API: also --set llm.baseUrl=<API base URL>
 
 # Locally, the seeded-fault experiment against the real model
