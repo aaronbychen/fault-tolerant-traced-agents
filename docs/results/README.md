@@ -1,6 +1,6 @@
 # Experiment results (December 11, 2026)
 
-All runs on one laptop: 2017 MacBook Pro (Intel i7-7820HQ, 16 GB), Docker Desktop with 6 CPUs and 8 GB,
+All runs on one laptop: one laptop (4-core Intel Core i7, 16 GB), Docker Desktop with 6 CPUs and 8 GB,
 minikube with 4 CPUs and 6 GB, stub model. The final report's tables and scaling figure come from these files.
 
 ## Scaling: `scripts/experiment-scaling.sh MODE 300 [REPLICAS]`
