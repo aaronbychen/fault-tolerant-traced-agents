@@ -9,6 +9,16 @@ stubModel: true
 # Secret holding the real model's key (key "api-key"); optional, only read when stubModel is false.
 #   kubectl -n ft2 create secret generic llm-api --from-literal=api-key=...
 llmSecretName: llm-api
+# The real model, through any OpenAI-compatible Chat Completions API. Only read when stubModel is false.
+#   --set llm.model=<model> [--set llm.baseUrl=<API base URL>] [--set llm.provider=<gen_ai.provider.name>]
+llm:
+  model: ""
+  # Empty for the SDK default.
+  baseUrl: ""
+  # gen_ai.provider.name on the spans; empty means openai.
+  provider: ""
+  # Optional, e.g. low: keeps reasoning models fast and cheap. Leave empty for models without reasoning.
+  reasoningEffort: ""
 
 otel:
   endpoint: http://otel-collector.observability:4317

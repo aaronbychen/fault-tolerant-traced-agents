@@ -1,4 +1,4 @@
-# Runtime packages for the agent image. The real-model SDK is added once the team picks a provider.
+# Runtime packages for the agent image. openai is the client for the real model (any OpenAI-compatible API).
 fastapi==0.163.2
 pydantic==2.14.3
 uvicorn==0.54.0
@@ -7,3 +7,4 @@ opentelemetry-sdk==1.45.2
 opentelemetry-exporter-otlp-proto-grpc==1.45.2
 opentelemetry-instrumentation-fastapi==0.66b2
 confluent-kafka==2.16.2
+openai==3.66.0
