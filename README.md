@@ -28,6 +28,18 @@ minikube kubectl -- -n observability port-forward svc/grafana 3000:3000   # http
 
 `scripts/smoke-agent.sh "How long does express shipping take for order 1044?"` asks a different question.
 
+## Experiments
+
+```bash
+scripts/experiment-scaling.sh keda 300          # 300-task burst; samples backlog and workers to results/
+scripts/experiment-scaling.sh hpa 300           # HPA on CPU (STUB_CPU_MS=200 gives it CPU to react to)
+scripts/experiment-scaling.sh none 300 2        # fixed 2 workers
+GRACEFUL=1 scripts/demo-kill-worker.sh          # SIGTERM instead of a hard kill; both modes log to results/recovery.csv
+python3 scripts/plot_scaling.py results results/scaling.pdf   # KEDA vs HPA figure (needs matplotlib)
+```
+
+Each run appends one line to `results/scaling-summary.csv`. The runs behind the final report, with the machine they ran on, are in `docs/results/`.
+
 Using a non-default minikube profile? Prefix the scripts with `MINIKUBE_PROFILE=<name>`. `scripts/measure-memory.sh` reports node and per-pod memory usage.
 
 ## Helm chart (`charts/ft2`)
