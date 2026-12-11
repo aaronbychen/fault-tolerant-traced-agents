@@ -42,14 +42,16 @@ Call with (dict "root" $ "service" "ft2-agent").
       name: {{ $v.llmSecretName }}
       key: api-key
       optional: true
+{{- /* default: a release installed before llm existed, upgraded with --reuse-values, has no llm values */}}
+{{- $llm := default (dict) $v.llm }}
 - name: LLM_MODEL
-  value: {{ $v.llm.model | quote }}
+  value: {{ $llm.model | default "" | quote }}
 - name: LLM_BASE_URL
-  value: {{ $v.llm.baseUrl | quote }}
+  value: {{ $llm.baseUrl | default "" | quote }}
 - name: LLM_PROVIDER
-  value: {{ $v.llm.provider | quote }}
+  value: {{ $llm.provider | default "" | quote }}
 - name: LLM_REASONING_EFFORT
-  value: {{ $v.llm.reasoningEffort | quote }}
+  value: {{ $llm.reasoningEffort | default "" | quote }}
 - name: KAFKA_BOOTSTRAP_SERVERS
   value: {{ $v.kafka.bootstrapServers }}
 - name: KAFKA_TOPIC
