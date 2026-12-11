@@ -20,7 +20,7 @@ scripts/demo-kill-worker.sh                            # kill a worker mid-task,
 scripts/demo-silent-failure.sh                         # stale policy gives a wrong answer, the check marks search red; fix, replay, compare
 ```
 
-Open Grafana and go to Explore → Tempo:
+Open Grafana: Dashboards → FT2 → **FT2 overview** shows backlog, workers, throughput, latency and failed spans; Explore → Tempo shows single traces:
 
 ```bash
 minikube kubectl -- -n observability port-forward svc/grafana 3000:3000   # http://localhost:3000
