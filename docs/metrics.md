@@ -2,6 +2,8 @@
 
 Prometheus (`prometheus.observability:9090`, Grafana datasource uid `prometheus`) scrapes every 5s. `scripts/smoke-metrics.sh` checks that all sources are up.
 
+The queries below are provisioned as the **FT2 overview** dashboard (Grafana, Dashboards, FT2 folder), defined in `deploy/observability/grafana-dashboards.yaml`. Its failed-spans panel also shows silent failures, because a red `check answer` span counts as an error.
+
 | Source | What it gives us |
 |---|---|
 | Strimzi Kafka Exporter | `kafka_consumergroup_lag` per group, topic, partition |

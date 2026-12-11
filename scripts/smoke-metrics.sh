@@ -28,4 +28,11 @@ check "consumer lag"      'kafka_consumergroup_lag'
 check "span latency"      'traces_spanmetrics_latency_bucket'
 echo "(span latency needs at least one traced task, e.g. scripts/smoke-agent.sh)"
 
+echo "Grafana dashboard:"
+if $K -n observability exec deploy/grafana -- wget -qO- http://localhost:3000/api/dashboards/uid/ft2-overview 2>/dev/null | grep -q '"title":"FT2 overview"'; then
+  echo "  ok    FT2 overview is provisioned"
+else
+  echo "  MISSING FT2 overview (apply deploy/observability/ and restart deploy/grafana)"; FAIL=1
+fi
+
 exit $FAIL
