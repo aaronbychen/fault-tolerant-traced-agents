@@ -19,3 +19,6 @@ env/
 .DS_Store
 .idea/
 .vscode/
+
+# Local experiment output (committed runs live in docs/results/)
+/results/

@@ -1,0 +1,11 @@
+time,mode,task_id,trace_id,seconds_to_answer,finished_by,answers
+2026-12-11T09:41:19,hard,kill-demo-1796953232,6d7b0e31b735a422fde2c63dc2117f80,19,other-pod,1
+2026-12-11T09:41:50,hard,kill-demo-1796953287,155fc95d8f2dbb268c1e7f38f5d87d1e,1,same-pod,1
+2026-12-11T09:43:50,hard,kill-demo-1796953378,8222d1e228020ac95a0391065e9e7b2e,25,other-pod,1
+2026-12-11T09:44:51,hard,kill-demo-1796953438,e5febcb0c0cb932372aa9d7b51694e84,28,other-pod,1
+2026-12-11T09:45:47,hard,kill-demo-1796953498,d460f90049ef863ed6cc661abc531d67,27,other-pod,1
+2026-12-11T09:46:23,graceful,kill-demo-1796953554,059ffe95b68d1b124b2aa3f1c40fe77a,7,same-pod,1
+2026-12-11T09:47:26,graceful,kill-demo-1796953590,da362d50e171bf9094fd59aac71d374c,5,same-pod,1
+2026-12-11T09:48:29,graceful,kill-demo-1796953653,6e4f600cb3e895aa5456f27899296eba,5,same-pod,1
+2026-12-11T09:49:04,graceful,kill-demo-1796953715,cd4d166302d40534fa257fa4507d58ec,6,same-pod,1
+2026-12-11T09:50:06,graceful,kill-demo-1796953750,9ed6eea08786c428a5066c205b34d8e4,5,same-pod,1
