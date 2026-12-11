@@ -50,6 +50,13 @@ The agent runs a stub model by default (`STUB_MODEL=1`), so no API key is needed
 cd agent && python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/pytest
 ```
 
+Seeded faults (`stale_policy`, `wrong_order`, `model_ignores_tools`, see `docs/task-message.md`) test whether the answer check catches a wrong answer and marks the step that broke:
+
+```bash
+cd agent && .venv/bin/python -m ft2_agent.diagnosis --out ../docs/results/diagnosis.csv   # in-process, no cluster
+python -m ft2_agent.producer --fault wrong_order    # on the cluster: the test tasks, each with the fault
+```
+
 ## Endpoints inside the cluster
 
 - OTLP: `otel-collector.observability:4317` (gRPC) or `:4318` (HTTP)

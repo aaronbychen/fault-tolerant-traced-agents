@@ -4,6 +4,7 @@
 #   python -m ft2_agent.producer                   # the test tasks in data/test_tasks.json, once
 #   python -m ft2_agent.producer --count 50        # 50 tasks cycled from that file, each with its own task_id
 #   python -m ft2_agent.producer --replay ID       # send task ID again, in a new trace linked to the original
+#   python -m ft2_agent.producer --fault wrong_order   # the test tasks with a seeded fault (ft2_agent/faults.py)
 import argparse
 import json
 import sys
@@ -13,7 +14,7 @@ from uuid import uuid4
 from opentelemetry import propagate, trace
 from opentelemetry.trace import Link, SpanKind
 
-from . import messaging, telemetry
+from . import faults, messaging, telemetry
 
 TEST_TASKS = Path(__file__).resolve().parent.parent / "data" / "test_tasks.json"
 
@@ -25,6 +26,12 @@ def load_tasks(path: Path, count: int | None) -> list[dict]:
     run = uuid4().hex[:6]
     # task_id must be unique per task, so copies get a run prefix and an index.
     return [{**tasks[i % len(tasks)], "task_id": f"{tasks[i % len(tasks)]['task_id']}-{run}-{i}"} for i in range(count)]
+
+
+def with_fault(tasks: list[dict], fault: str) -> list[dict]:
+    """Seed a fault into each task and record the step a correct diagnosis should mark."""
+    return [{**task, "fault": fault, "expected": {**task.get("expected", {}), "faulty_step": faults.FAULTY_STEP[fault]}}
+            for task in tasks]
 
 
 def send_tasks(producer, tasks: list[dict], on_delivery=None, links=()) -> list[tuple[str, str]]:
@@ -80,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--file", type=Path, default=TEST_TASKS)
     parser.add_argument("--count", type=int, help="publish this many tasks, cycling through the file")
     parser.add_argument("--replay", metavar="TASK_ID", help="send this task again from the topic, in a new trace")
+    parser.add_argument("--fault", choices=faults.FAULTS, help="seed this fault into every task sent")
     args = parser.parse_args(argv)
 
     from confluent_kafka import Consumer, Producer
@@ -110,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
         tasks, links = [json.loads(message.value())], replay_links(message)
     else:
         tasks = load_tasks(args.file, args.count)
+        if args.fault:
+            tasks = with_fault(tasks, args.fault)
 
     for task_id, trace_id in send_tasks(producer, tasks, report, links):
         print(f"{task_id}\t{trace_id}")

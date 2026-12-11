@@ -1,0 +1,12 @@
+task_id,fault,true_step,caught_by_original_phrases,caught,phrases_blamed,facts_blamed
+refund-1042,none,-,False,False,-,-
+refund-1042,stale_policy,search_policies,True,True,search_policies,search_policies
+refund-1042,wrong_order,lookup_order,False,True,search_policies,lookup_order
+refund-1042,model_ignores_tools,model,True,True,model,model
+refund-1043,none,-,False,False,-,-
+refund-1043,stale_policy,search_policies,True,True,search_policies,search_policies
+refund-1043,wrong_order,lookup_order,False,True,search_policies,lookup_order
+refund-1043,model_ignores_tools,model,True,True,model,model
+shipping-1044,none,-,False,False,-,-
+shipping-1044,stale_policy,search_policies,True,True,search_policies,search_policies
+shipping-1044,model_ignores_tools,model,True,True,model,model
