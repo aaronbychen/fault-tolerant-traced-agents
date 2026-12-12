@@ -38,3 +38,8 @@ answered the task itself. `demo-kill-worker.sh` now waits for exactly 2 Running 
 - An HPA never scales a Deployment up from 0 replicas, and KEDA leaves the workers at 0 when idle. The script sets
   1 replica before an HPA run.
 - A worker waiting on the model uses almost no CPU, so HPA on CPU never scales the queue-bound burst.
+
+## Answer-check diagnosis: `python -m ft2_agent.diagnosis`
+
+- `diagnosis.csv`: the stub model. No false alarms on 3 clean runs; 8 of 8 seeded faults caught with the delivery date added as an expected phrase (6 of 8 with the original phrases); right step blamed 8 of 8 by the fact comparison, 6 of 8 by the phrase heuristic.
+- `diagnosis-real.csv`: `--model real` with `LLM_MODEL=gpt-5.6-terra` and `LLM_REASONING_EFFORT=none` (this model rejects function tools together with reasoning on `/v1/chat/completions`), on December 11. Right step blamed 5 of 5 by the fact comparison, 3 of 5 by the phrase heuristic, but all 3 correct clean answers were false alarms ("isn't eligible", "October 24", "14-day").
